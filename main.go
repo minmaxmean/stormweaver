@@ -41,14 +41,39 @@ func extractChapterNumber(fileName string) int {
 	return 0
 }
 
+func sanitizeFileName(name string) string {
+	// Replace spaces with underscores
+	name = strings.ReplaceAll(name, " ", "_")
+	// Remove any invalid characters
+	reg := regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+	name = reg.ReplaceAllString(name, "")
+	return name
+}
+
 func main() {
 	// Define command-line flags
 	inputDir := flag.String("i", "", "Input directory containing PDF files")
-	outputFile := flag.String("o", "merged.pdf", "Output PDF file")
+	outputDir := flag.String("o", ".", "Output directory for the merged PDF and EPUB files")
+	author := flag.String("author", "", "Author of the book")
+	bookName := flag.String("book-name", "", "Name of the book")
 	flag.Parse()
 
 	if *inputDir == "" {
 		log.Fatal("Input directory is required. Use the -i flag.")
+	}
+	if *author == "" {
+		log.Fatal("Author is required. Use the --author flag.")
+	}
+	if *bookName == "" {
+		log.Fatal("Book name is required. Use the --book-name flag.")
+	}
+
+	// Create the output directory if it doesn't exist
+	if _, err := os.Stat(*outputDir); os.IsNotExist(err) {
+		err = os.MkdirAll(*outputDir, 0755)
+		if err != nil {
+			log.Fatalf("Error creating output directory: %v", err)
+		}
 	}
 
 	// Read PDF files from the input directory
@@ -68,10 +93,20 @@ func main() {
 		}
 	}
 
+	sanitizedBookName := sanitizeFileName(*bookName)
+	pdfOutputFile := filepath.Join(*outputDir, sanitizedBookName+".pdf")
+	epubOutputFile := filepath.Join(*outputDir, sanitizedBookName+".epub")
+
 	// Sort chapters by chapter number
 	sort.Slice(chapters, func(i, j int) bool {
 		return chapters[i].ChapterNumber < chapters[j].ChapterNumber
 	})
+
+	// Print detected chapters and their filenames
+	log.Println("Detected chapters in order:")
+	for _, chapter := range chapters {
+		log.Printf("  Chapter %d: %s", chapter.ChapterNumber, filepath.Base(chapter.FileName))
+	}
 
 	var pdfFiles []string
 	for _, chapter := range chapters {
@@ -91,7 +126,7 @@ func main() {
 		"-dNOPAUSE",
 		"-dQUIET",
 		"-dBATCH",
-		"-sOutputFile=" + *outputFile,
+		"-sOutputFile=" + pdfOutputFile,
 	}
 	gsArgs = append(gsArgs, pdfFiles...)
 
@@ -105,5 +140,27 @@ func main() {
 		log.Fatalf("Error running Ghostscript: %v", err)
 	}
 
-	log.Printf("Successfully merged %d PDF files into %s", len(pdfFiles), *outputFile)
+	log.Printf("Successfully merged %d PDF files into %s", len(pdfFiles), pdfOutputFile)
+
+	// Convert the merged PDF to EPUB
+	ebookConvertPath := os.Getenv("EBOOK_CONVERT_PATH")
+	if ebookConvertPath == "" {
+		ebookConvertPath = "/Applications/calibre.app/Contents/MacOS/ebook-convert"
+	}
+
+	if _, err := os.Stat(ebookConvertPath); os.IsNotExist(err) {
+		log.Fatalf("ebook-convert not found at %s. Please install calibre or set the EBOOK_CONVERT_PATH environment variable.", ebookConvertPath)
+	}
+
+	cmd = exec.Command(ebookConvertPath, pdfOutputFile, epubOutputFile, "--authors", *author, "--title", *bookName)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+
+	log.Println("Converting PDF to EPUB...")
+	err = cmd.Run()
+	if err != nil {
+		log.Fatalf("Error converting to EPUB: %v", err)
+	}
+
+	log.Printf("Successfully converted %s to %s", pdfOutputFile, epubOutputFile)
 }

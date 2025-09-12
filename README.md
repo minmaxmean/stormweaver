@@ -25,7 +25,7 @@ go get github.com/your-username/stormweaver
 (Instructions to be added once the project is further developed)
 
 ```sh
-stormweaver --input-dir /path/to/chapters --output-file book.epub
+go run main.go -i <input_directory> -o <output_directory> --author "Author Name" --book-name "Book Name"
 ```
 
 ## Dependencies

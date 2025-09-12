@@ -2,7 +2,7 @@ This is a Go project named Stormweaver. It's a command-line tool designed to mer
 
 To run the program, use the following command:
 
-`go run main.go -i <input_directory> -o <output_file>`
+`go run main.go -i <input_directory> -o <output_directory> --author "Author Name" --book-name "Book Name"`
 
 ## Committing changes
 
