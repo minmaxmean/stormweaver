@@ -1,0 +1,1 @@
+This is a Go project named Stormweaver. It's a command-line tool designed to merge weekly PDF chapters of a book and convert them into a single EPUB file for use with Calibre.
