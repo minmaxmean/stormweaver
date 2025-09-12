@@ -12,14 +12,19 @@ import (
 	"strings"
 )
 
+var (
+	chapterRegex    = regexp.MustCompile(`(?i)(?:chapter|chapters)\s*(\d+)(?:-(\d+))?`)
+	storySoFarRegex = regexp.MustCompile(`(?i)story so far\s*(\d+)-(\d+)`)
+	sanitizeRegex   = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+)
+
 type Chapter struct {
 	FileName      string
 	ChapterNumber int
 }
 
 func extractChapterNumber(fileName string) int {
-	re := regexp.MustCompile(`(?i)(?:chapter|chapters)\s*(\d+)(?:-(\d+))?`)
-	matches := re.FindStringSubmatch(fileName)
+	matches := chapterRegex.FindStringSubmatch(fileName)
 
 	if len(matches) > 1 {
 		num, err := strconv.Atoi(matches[1])
@@ -28,8 +33,7 @@ func extractChapterNumber(fileName string) int {
 		}
 	}
 
-	re = regexp.MustCompile(`(?i)story so far\s*(\d+)-(\d+)`)
-	matches = re.FindStringSubmatch(fileName)
+	matches = storySoFarRegex.FindStringSubmatch(fileName)
 
 	if len(matches) > 2 {
 		num, err := strconv.Atoi(matches[2])
@@ -45,9 +49,19 @@ func sanitizeFileName(name string) string {
 	// Replace spaces with underscores
 	name = strings.ReplaceAll(name, " ", "_")
 	// Remove any invalid characters
-	reg := regexp.MustCompile(`[^a-zA-Z0-9_-]`)
-	name = reg.ReplaceAllString(name, "")
+	name = sanitizeRegex.ReplaceAllString(name, "")
 	return name
+}
+
+func findCoverImage(inputDir string) string {
+	coverExtensions := []string{".png", ".jpg", ".jpeg"}
+	for _, ext := range coverExtensions {
+		coverPath := filepath.Join(inputDir, "cover"+ext)
+		if _, err := os.Stat(coverPath); err == nil {
+			return coverPath
+		}
+	}
+	return ""
 }
 
 func main() {
@@ -152,7 +166,14 @@ func main() {
 		log.Fatalf("ebook-convert not found at %s. Please install calibre or set the EBOOK_CONVERT_PATH environment variable.", ebookConvertPath)
 	}
 
-	cmd = exec.Command(ebookConvertPath, pdfOutputFile, epubOutputFile, "--authors", *author, "--title", *bookName)
+	coverImage := findCoverImage(*inputDir)
+	ebookConvertArgs := []string{pdfOutputFile, epubOutputFile, "--authors", *author, "--title", *bookName}
+	if coverImage != "" {
+		ebookConvertArgs = append(ebookConvertArgs, "--cover", coverImage)
+		log.Printf("Found cover image: %s", coverImage)
+	}
+
+	cmd = exec.Command(ebookConvertPath, ebookConvertArgs...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
