@@ -2,13 +2,44 @@ package main
 
 import (
 	"flag"
-	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
+
+type Chapter struct {
+	FileName      string
+	ChapterNumber int
+}
+
+func extractChapterNumber(fileName string) int {
+	re := regexp.MustCompile(`(?i)(?:chapter|chapters)\s*(\d+)(?:-(\d+))?`)
+	matches := re.FindStringSubmatch(fileName)
+
+	if len(matches) > 1 {
+		num, err := strconv.Atoi(matches[1])
+		if err == nil {
+			return num
+		}
+	}
+
+	re = regexp.MustCompile(`(?i)story so far\s*(\d+)-(\d+)`)
+	matches = re.FindStringSubmatch(fileName)
+
+	if len(matches) > 2 {
+		num, err := strconv.Atoi(matches[2])
+		if err == nil {
+			return num
+		}
+	}
+
+	return 0
+}
 
 func main() {
 	// Define command-line flags
@@ -17,31 +48,40 @@ func main() {
 	flag.Parse()
 
 	if *inputDir == "" {
-		fmt.Println("Input directory is required. Use the -i flag.")
-		os.Exit(1)
+		log.Fatal("Input directory is required. Use the -i flag.")
 	}
 
 	// Read PDF files from the input directory
 	files, err := os.ReadDir(*inputDir)
 	if err != nil {
-		fmt.Printf("Error reading input directory: %v", err)
-		os.Exit(1)
+		log.Fatalf("Error reading input directory: %v", err)
 	}
 
-	var pdfFiles []string
+	var chapters []Chapter
 	for _, file := range files {
 		if !file.IsDir() && strings.HasSuffix(strings.ToLower(file.Name()), ".pdf") {
-			pdfFiles = append(pdfFiles, filepath.Join(*inputDir, file.Name()))
+			chapterNumber := extractChapterNumber(file.Name())
+			chapters = append(chapters, Chapter{
+				FileName:      filepath.Join(*inputDir, file.Name()),
+				ChapterNumber: chapterNumber,
+			})
 		}
 	}
 
-	if len(pdfFiles) == 0 {
-		fmt.Println("No PDF files found in the input directory.")
-		os.Exit(0)
+	// Sort chapters by chapter number
+	sort.Slice(chapters, func(i, j int) bool {
+		return chapters[i].ChapterNumber < chapters[j].ChapterNumber
+	})
+
+	var pdfFiles []string
+	for _, chapter := range chapters {
+		pdfFiles = append(pdfFiles, chapter.FileName)
 	}
 
-	// Sort the PDF files alphabetically
-	sort.Strings(pdfFiles)
+	if len(pdfFiles) == 0 {
+		log.Println("No PDF files found in the input directory.")
+		os.Exit(0)
+	}
 
 	// Construct the Ghostscript command
 	gsArgs := []string{
@@ -59,12 +99,11 @@ func main() {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
-	fmt.Println("Merging PDF files...")
+	log.Println("Merging PDF files...")
 	err = cmd.Run()
 	if err != nil {
-		fmt.Printf("Error running Ghostscript: %v", err)
-		os.Exit(1)
+		log.Fatalf("Error running Ghostscript: %v", err)
 	}
 
-	fmt.Printf("Successfully merged %d PDF files into %s", len(pdfFiles), *outputFile)
+	log.Printf("Successfully merged %d PDF files into %s", len(pdfFiles), *outputFile)
 }
