@@ -184,4 +184,18 @@ func main() {
 	}
 
 	log.Printf("Successfully converted %s to %s", pdfOutputFile, epubOutputFile)
+
+	// Convert EPUB to AZW3
+	azw3OutputFile := strings.TrimSuffix(epubOutputFile, filepath.Ext(epubOutputFile)) + ".azw3"
+	cmd = exec.Command(ebookConvertPath, epubOutputFile, azw3OutputFile)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+
+	log.Println("Converting EPUB to AZW3...")
+	err = cmd.Run()
+	if err != nil {
+		log.Fatalf("Error converting to AZW3: %v", err)
+	}
+
+	log.Printf("Successfully converted %s to %s", epubOutputFile, azw3OutputFile)
 }
